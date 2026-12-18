@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2658a5">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Hidratei Rio">
+  <title>Hidratei Rio — cadastro</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icone-192.png">
+  <link rel="apple-touch-icon" href="icone-192.png">
+  <link rel="preload" href="fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="estilo.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <main>
+    <!-- 1. Início -->
+    <section id="inicio" class="tela tela--inicio ativa">
+      <img class="arte" src="arte.svg" alt="Quiosque Hidratei na orla do Rio de Janeiro">
+      <div class="inicio-texto">
+        <h1 class="hero-titulo">Faça seu cadastro</h1>
+        <p class="hero-sub">Leva menos de um minuto.</p>
+        <button class="botao botao--grande" data-ir="cadastro">Quero me cadastrar</button>
+      </div>
+      <nav class="rodape-inicio"><button class="link" data-ir="pin">Promotora</button></nav>
+    </section>
+
+    <!-- 2. Cadastro -->
+    <section id="cadastro" class="tela">
+      <header class="topo"><button class="voltar" data-ir="inicio" aria-label="Voltar">‹</button><img class="titulo-rio" src="titulo.svg" alt="Rio de Janeiro"><span></span></header>
+      <h2>Seus dados</h2>
+      <form id="form-cadastro" class="cartao" novalidate autocomplete="off">
+        <label class="campo">Nome completo
+          <input name="nome" autocapitalize="words" required>
+          <small class="erro" data-erro="nome"></small>
+        </label>
+        <div class="linha">
+          <label class="campo">Celular (WhatsApp)
+            <input name="celular" inputmode="tel" placeholder="(00) 00000-0000" data-mascara="celular" required>
+            <small class="erro" data-erro="celular"></small>
+          </label>
+          <label class="campo">E-mail
+            <input name="email" type="email" inputmode="email" autocapitalize="off" required>
+            <small class="erro" data-erro="email"></small>
+          </label>
+        </div>
+        <div class="linha">
+          <label class="campo">Data de nascimento
+            <input name="nascimento" inputmode="numeric" placeholder="DD/MM/AAAA" data-mascara="data" required>
+            <small class="erro" data-erro="nascimento"></small>
+          </label>
+          <label class="campo"><span>Instagram <em>(opcional)</em></span>
+            <input name="instagram" autocapitalize="off" placeholder="@seuusuario">
+            <small class="erro" data-erro="instagram"></small>
+          </label>
+        </div>
+        <div class="campo campo--aceite">
+          <label class="aceite"><input type="checkbox" name="aceite"> Autorizo a Hidratei a usar estes dados para falar comigo e me enviar novidades e ofertas.</label>
+          <small class="erro" data-erro="aceite"></small>
+        </div>
+        <button class="botao" type="submit">Cadastrar</button>
+      </form>
+    </section>
+
+    <!-- 3. Confirmação -->
+    <section id="pronto" class="tela tela--hero">
+      <img class="titulo-rio titulo-rio--grande" src="titulo.svg" alt="Rio de Janeiro">
+      <h1 class="hero-titulo">Tudo certo, <span id="pronto-nome"></span>!</h1>
+      <p class="hero-sub">Cadastro nº</p>
+      <p class="numero-grande" id="pronto-numero"></p>
+      <button class="botao" data-ir="inicio">Concluir</button>
+    </section>
+
+    <!-- 4. PIN da promotora -->
+    <section id="pin" class="tela tela--hero">
+      <h2>Área da promotora</h2>
+      <form id="form-pin" class="cartao cartao--pin">
+        <input id="pin-campo" type="password" inputmode="numeric" maxlength="8" placeholder="PIN" autocomplete="off">
+        <small class="erro" id="pin-erro"></small>
+        <button class="botao" type="submit">Entrar</button>
+        <button class="link" type="button" data-ir="inicio">Cancelar</button>
+      </form>
+    </section>
+
+    <!-- 5. Promotora: lista -->
+    <section id="promotora" class="tela">
+      <header class="topo topo--promotora"><h2>Cadastros</h2><button class="link" id="sair-promotora">Sair</button></header>
+      <p class="barra-resumo" id="barra-resumo"></p>
+      <div class="acoes">
+        <input id="busca" type="search" placeholder="Buscar nome, nº ou celular" autocomplete="off">
+        <button class="botao botao--secundario" id="exportar">Exportar planilha</button>
+      </div>
+      <ul class="lista" id="lista-cadastros"></ul>
+    </section>
+  </main>
+</body>
+</html>

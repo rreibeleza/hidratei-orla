@@ -1,0 +1,107 @@
+/* Outfit (SIL OFL, livre para redistribuir): a Mark Pro da marca é comercial e não pode ir para repo público. */
+@font-face { font-family: 'Outfit'; font-weight: 100 900; font-display: swap; src: url('fonts/outfit.woff2') format('woff2'); }
+
+/* Cara da arte "orla bolsa" (Milena Santos, 12/2026): traço azul sobre fundo claro. Os dois azuis são os do PDF dela. */
+:root {
+  --azul: #2658a5;
+  --azul-forte: #1c60b5;
+  --tinta: #183a6e;
+  --areia: #faf6ee;
+  --gelo: #f3f6fb;
+  --borda: #c9d6ea;
+  --branco: #ffffff;
+  --suave: #5a6f90;
+  --erro: #b3261e;
+  --raio: 16px;
+  font-family: 'Outfit', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: var(--tinta);
+  -webkit-text-size-adjust: 100%;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--areia);
+  overscroll-behavior: none;
+  -webkit-user-select: none; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+input { -webkit-user-select: text; user-select: text; }
+main { min-height: 100%; }
+
+.tela { display: none; position: relative; min-height: 100dvh; padding: max(24px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom)); max-width: 980px; margin: 0 auto; flex-direction: column; gap: 20px; }
+.tela.ativa { display: flex; }
+.tela--hero { align-items: center; justify-content: center; text-align: center; }
+
+h1, h2 { margin: 0; font-weight: 800; color: var(--azul); }
+h2 { font-size: 26px; text-transform: uppercase; letter-spacing: .06em; }
+
+/* Início: a arte inteira manda; em pé, arte em cima e texto embaixo; deitado, lado a lado. */
+.tela--inicio { align-items: center; justify-content: center; text-align: center; gap: 12px; padding-bottom: 72px; }
+.arte { display: block; width: auto; max-width: 100%; height: min(60dvh, 760px); }
+.inicio-texto { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+@media (orientation: landscape) {
+  .tela--inicio.ativa { flex-direction: row; gap: 40px; }
+  .arte { height: min(86dvh, 760px); }
+}
+
+.hero-titulo { font-size: clamp(36px, 6vw, 60px); line-height: 1.1; text-transform: uppercase; letter-spacing: .02em; }
+.hero-sub { font-size: 22px; color: var(--suave); margin: 0; }
+
+.titulo-rio { display: block; height: 44px; width: auto; margin: 0 auto; }
+.titulo-rio--grande { height: 72px; margin-bottom: 8px; }
+
+.botao {
+  font: inherit; font-weight: 800; font-size: 19px; text-transform: uppercase; letter-spacing: .06em;
+  min-height: 60px; padding: 0 32px; border: 0; border-radius: 999px;
+  background: var(--azul); color: var(--branco); cursor: pointer;
+  box-shadow: 0 10px 24px -12px rgba(38, 88, 165, .8);
+  transition: transform .08s ease, opacity .15s ease;
+}
+.botao:active { transform: scale(.97); }
+.botao:disabled { opacity: .5; cursor: not-allowed; }
+.botao--grande { font-size: 23px; min-height: 76px; padding: 0 52px; margin-top: 8px; }
+.botao--secundario { background: var(--branco); color: var(--azul); box-shadow: inset 0 0 0 2px var(--azul); font-size: 15px; min-height: 52px; padding: 0 22px; }
+.link { font: inherit; font-size: 18px; background: none; border: 0; color: var(--suave); padding: 12px; cursor: pointer; text-decoration: underline; text-underline-offset: 4px; }
+
+.rodape-inicio { position: absolute; bottom: max(8px, env(safe-area-inset-bottom)); left: 0; right: 0; display: flex; justify-content: center; }
+
+.topo { display: grid; grid-template-columns: 56px 1fr 56px; align-items: center; gap: 12px; }
+.topo--promotora { grid-template-columns: 1fr auto; }
+.voltar { font: inherit; font-size: 40px; line-height: 1; width: 56px; height: 56px; border-radius: 50%; border: 0; background: var(--azul); color: var(--branco); cursor: pointer; }
+
+.cartao { background: var(--branco); border-radius: var(--raio); padding: 28px; box-shadow: 0 20px 50px -30px rgba(24, 58, 110, .5); display: flex; flex-direction: column; gap: 18px; }
+.linha { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+@media (max-width: 640px) { .linha { grid-template-columns: 1fr; } }
+
+.campo { display: flex; flex-direction: column; gap: 8px; font-size: 14px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+.campo em { font-weight: 400; color: var(--suave); font-style: normal; }
+.campo input, #busca, #pin-campo {
+  font: inherit; font-size: 22px; font-weight: 400; letter-spacing: normal; text-transform: none; color: var(--tinta);
+  min-height: 60px; padding: 0 18px; border-radius: 12px;
+  border: 2px solid var(--borda); background: var(--gelo); outline: none;
+}
+.campo input:focus, #busca:focus, #pin-campo:focus { border-color: var(--azul); background: var(--branco); }
+.campo.invalido input { border-color: var(--erro); }
+.erro { color: var(--erro); font-size: 15px; font-weight: 400; min-height: 1em; text-transform: none; letter-spacing: normal; }
+
+.campo--aceite { text-transform: none; letter-spacing: normal; }
+.aceite { display: flex; align-items: flex-start; gap: 14px; font-size: 18px; font-weight: 400; line-height: 1.4; }
+.aceite input { flex: none; width: 30px; height: 30px; margin: 0; accent-color: var(--azul); }
+
+.numero-grande { font-size: clamp(64px, 14vw, 128px); font-weight: 900; color: var(--azul); margin: 0; line-height: 1; font-variant-numeric: tabular-nums; }
+
+.cartao--pin { width: min(420px, 100%); align-items: stretch; }
+#pin-campo { text-align: center; letter-spacing: .5em; }
+
+.barra-resumo { margin: 0; padding: 12px 16px; border-radius: 12px; background: #fff1d6; color: #8a5a00; font-size: 16px; }
+.acoes { display: flex; flex-wrap: wrap; gap: 10px; }
+#busca { flex: 1 1 260px; }
+
+.lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.lista li { display: grid; grid-template-columns: 64px 1fr auto; align-items: center; gap: 14px; background: var(--branco); border-radius: 12px; padding: 14px 18px; min-height: 68px; box-shadow: 0 6px 20px -16px rgba(24, 58, 110, .6); }
+.lista .num { font-weight: 900; font-size: 22px; color: var(--azul); }
+.lista .nome { font-size: 19px; font-weight: 700; }
+.lista .nome small { display: block; font-weight: 400; color: var(--suave); font-size: 14px; }
+.lista .hora { color: var(--suave); font-size: 15px; font-variant-numeric: tabular-nums; }
+.lista-vazia { display: block !important; text-align: center; color: var(--suave); padding: 40px; font-size: 18px; }

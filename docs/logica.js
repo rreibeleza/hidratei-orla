@@ -116,6 +116,8 @@ export function validarRecebido(c, hoje = new Date()) {
   }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(c.id)) return nao('Registro inválido.');
   if (!Number.isInteger(c.numero) || c.numero < 1 || c.numero > 1e6) return nao('Número inválido.');
+  // bruto: o tablet manda nome e e-mail já aparados; espaço de enchimento não fura o limite
+  if (c.nome.length > NOME_MAX || c.email.length > EMAIL_MAX) return nao('Texto longo demais.');
   if (!/^\d{11}$/.test(c.celular)) return nao('Celular inválido.');
   if (c.instagram !== '' && instagram(c.instagram) !== c.instagram) return nao('Instagram inválido.');
   // só a forma: tablet com relógio errado manda data no futuro ou no passado, e recusar deixaria o cadastro só nele

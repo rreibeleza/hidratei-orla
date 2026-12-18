@@ -144,3 +144,8 @@ test('servidor aceita tablet com relógio errado (data do cadastro no futuro ou 
   assert.deepEqual(validarRecebido({ ...payloadEnvio(REC), cadastradoEm: '2031-01-01T10:00:00.000Z' }, HOJE), { ok: true });
   assert.deepEqual(validarRecebido({ ...payloadEnvio(REC), cadastradoEm: '2000-01-01T10:00:00.000Z' }, HOJE), { ok: true });
 });
+
+test('servidor mede o texto bruto: espaço de enchimento não fura o limite (o tablet manda já aparado)', () => {
+  assert.equal(validarRecebido({ ...payloadEnvio(REC), nome: 'Ana Souza' + ' '.repeat(200) }, HOJE).ok, false);
+  assert.equal(validarRecebido({ ...payloadEnvio(REC), email: 'ana@gmail.com' + ' '.repeat(200) }, HOJE).ok, false);
+});

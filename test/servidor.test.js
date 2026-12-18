@@ -238,3 +238,14 @@ test('saúde fica 503 quando um cadastro espera a planilha além do limite, e vo
   g.falhar = 0;
   await ate(async () => (await status()) === 200);
 });
+
+test('muitas marcas no disco (spam de dias): o servidor sobe e parte da maior linha', async () => {
+  await descer();
+  const linhas = Array.from({ length: 150000 }, (_, i) => JSON.stringify({ id: `m${i}`, linha: i + 2 })).join('\n') + '\n';
+  await writeFile(path.join(estado, 'na-planilha.jsonl'), linhas);
+  await subir();
+  const c = novo();
+  await enviar(c);
+  await ate(() => g.grade.length >= 150002);
+  assert.equal(g.grade[150001][8], c.id); // linha 150002 = depois da maior marca (150001)
+});

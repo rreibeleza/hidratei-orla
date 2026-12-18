@@ -100,7 +100,7 @@ let sincronizando = false;
 let deNovo = false;
 // Próxima linha livre segundo as escritas já confirmadas (em disco, sobrevive a reinício): o Graph pode devolver o
 // usedRange de antes da última escrita, e confiar nele faria a escrita seguinte cair por cima das linhas recém-gravadas.
-let proxima = Math.max(0, ...marcas.map((x) => (x.linha ?? 0) + 1));
+let proxima = marcas.reduce((m, x) => Math.max(m, (x.linha ?? 0) + 1), 0); // reduce: espalhar 100 mil+ itens estoura a pilha
 async function sincronizar() {
   if (sincronizando) { deNovo = true; return; }
   sincronizando = true;

@@ -24,11 +24,16 @@ export function instagram(s) {
   return /^[a-z0-9._]{1,30}$/.test(t) ? t : null;
 }
 
+// Mesmos limites no tablet e no servidor: o que o tablet aceita o servidor não pode recusar (ficaria só no tablet).
+export const NOME_MAX = 120;
+export const EMAIL_MAX = 160;
+
 export function validarCadastro(dados, hoje = new Date()) {
   const erros = {};
   if (dados.nome.trim().split(/\s+/).length < 2) erros.nome = 'Informe nome e sobrenome.';
+  else if (dados.nome.trim().length > NOME_MAX) erros.nome = `Nome com até ${NOME_MAX} letras.`;
   if (!celularValido(dados.celular)) erros.celular = 'Celular com DDD, ex.: (21) 99876-5432.';
-  if (!emailValido(dados.email)) erros.email = 'Informe um e-mail válido.';
+  if (!emailValido(dados.email) || dados.email.trim().length > EMAIL_MAX) erros.email = 'Informe um e-mail válido.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dados.nascimento)) erros.nascimento = 'Informe a data de nascimento.';
   else if (idade(dados.nascimento, hoje) < IDADE_MINIMA) erros.nascimento = `Cadastro só para maiores de ${IDADE_MINIMA} anos.`;
   if (instagram(dados.instagram) === null) erros.instagram = 'Usuário inválido, ex.: @hidratei.';
@@ -111,11 +116,10 @@ export function validarRecebido(c, hoje = new Date()) {
   }
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(c.id)) return nao('Registro inválido.');
   if (!Number.isInteger(c.numero) || c.numero < 1 || c.numero > 1e6) return nao('Número inválido.');
-  if (c.nome.length > 120 || c.email.length > 160) return nao('Texto longo demais.');
   if (!/^\d{11}$/.test(c.celular)) return nao('Celular inválido.');
   if (c.instagram !== '' && instagram(c.instagram) !== c.instagram) return nao('Instagram inválido.');
-  const quando = Date.parse(c.cadastradoEm);
-  if (!/^\d{4}-\d{2}-\d{2}T/.test(c.cadastradoEm) || Number.isNaN(quando) || quando > hoje.getTime() + 864e5) return nao('Data do cadastro inválida.');
+  // só a forma: tablet com relógio errado manda data no futuro ou no passado, e recusar deixaria o cadastro só nele
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(c.cadastradoEm) || Number.isNaN(Date.parse(c.cadastradoEm))) return nao('Data do cadastro inválida.');
   const { ok, erros } = validarCadastro({ ...c, aceite: c.aceite === true }, hoje);
   return ok ? { ok: true } : nao(Object.values(erros)[0]);
 }

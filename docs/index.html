@@ -34,7 +34,7 @@
       <h2>Seus dados</h2>
       <form id="form-cadastro" class="cartao" novalidate autocomplete="off">
         <label class="campo">Nome completo
-          <input name="nome" autocapitalize="words" required>
+          <input name="nome" autocapitalize="words" maxlength="120" required>
           <small class="erro" data-erro="nome"></small>
         </label>
         <div class="linha">
@@ -43,7 +43,7 @@
             <small class="erro" data-erro="celular"></small>
           </label>
           <label class="campo">E-mail
-            <input name="email" type="email" inputmode="email" autocapitalize="off" required>
+            <input name="email" type="email" inputmode="email" autocapitalize="off" maxlength="160" required>
             <small class="erro" data-erro="email"></small>
           </label>
         </div>

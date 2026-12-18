@@ -16,7 +16,8 @@ App de tablet, offline, para receber cadastros na ação da Hidratei na Orla Rio
 ## Servidor (`servidor/`)
 
 - `servidor.mjs`: Node sem dependências. `POST /cadastro` (CORS só do site), `GET /saude` (contagens, sem dado pessoal).
-  Valida tudo de novo com `docs/logica.js`, um cadastro por celular, idempotente pelo `id`. Disco primeiro
+  Valida tudo de novo com `docs/logica.js`, idempotente pelo `id`. Celular repetido é barrado no tablet; entre
+  tablets diferentes, as duas linhas entram (descartar deixaria um estranho barrar o cadastro verdadeiro). Disco primeiro
   (`cadastros.jsonl` com fsync); a planilha é completada depois, sem duplicar (confere a coluna Registro).
 - `planilha.py`: login (device code do app "DRE TikTok", Files.ReadWrite), criar a planilha, contar, ler/limpar linha,
   dar leitura a alguém. Usa `~/.rros/hidratei-cadastro.env` (login do Mac; o da VPS é outro).

@@ -177,7 +177,7 @@ test.describe('envio ao servidor', () => {
 
     fora = false;
     await page.getByRole('button', { name: 'Enviar agora' }).click();
-    await expect(page.locator('#barra-resumo')).toHaveText('✓ 1 cadastro(s), todos enviados para a planilha.');
+    await expect(page.locator('#barra-resumo')).toHaveText('✓ 1 cadastro(s), todos enviados.');
     await expect(page.locator('#lista-cadastros li').first()).toContainText('Enviado');
     await page.screenshot({ path: `${TELAS}/09-enviado.png` });
     const saude = await (await fetch(`http://127.0.0.1:${PORTA}/saude`)).json();

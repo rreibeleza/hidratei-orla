@@ -217,7 +217,8 @@ function renderBarra(todos) {
     barra.textContent = `${aguardando} cadastro(s) aguardando envio${ultimoErro ? ` — ${ultimoErro}` : ''}. Estão guardados no tablet e vão sozinhos quando a conexão voltar.`;
   } else {
     barra.classList.add('ok');
-    barra.textContent = todos.length ? `✓ ${todos.length} cadastro(s), todos enviados para a planilha.` : 'Nenhum cadastro ainda.';
+    // o ok vem do disco do servidor; a planilha é completada por ele depois
+    barra.textContent = todos.length ? `✓ ${todos.length} cadastro(s), todos enviados.` : 'Nenhum cadastro ainda.';
   }
 }
 $('#enviar-agora').addEventListener('click', enviarPendentes);

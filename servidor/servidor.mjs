@@ -6,7 +6,7 @@
 // MS_REFRESH_TOKEN (semente: depois o token girado mora em ESTADO/ms.json), EXCEL_ID, EXCEL_ABA. Para teste: GRAPH_URL,
 // LOGIN_URL. Nenhum token é impresso.
 import http from 'node:http';
-import { readFileSync, existsSync, openSync, writeSync, fsyncSync, closeSync, writeFileSync, renameSync } from 'node:fs';
+import { readFileSync, existsSync, openSync, writeSync, fsyncSync, closeSync, writeFileSync, renameSync, appendFileSync } from 'node:fs';
 import path from 'node:path';
 import { validarRecebido, linhaPlanilha } from '../docs/logica.js';
 
@@ -17,6 +17,7 @@ const ORIGENS = (env.ORIGENS || 'https://rreibeleza.github.io').split(',').map((
 const GRAPH = env.GRAPH_URL || 'https://graph.microsoft.com/v1.0';
 const LOGIN = env.LOGIN_URL || 'https://login.microsoftonline.com';
 const ABA = env.EXCEL_ABA || 'Cadastros';
+const ALERTA_MS = Number(env.ALERTA_MS || 5 * 60e3);
 if (!ESTADO) throw new Error('falta ESTADO (pasta gravável)');
 
 const ARQ_CADASTROS = path.join(ESTADO, 'cadastros.jsonl');
@@ -24,15 +25,30 @@ const ARQ_PLANILHA = path.join(ESTADO, 'na-planilha.jsonl');
 const ARQ_TOKEN = path.join(ESTADO, 'ms.json');
 
 // ---------- disco ----------
-const lerJsonl = (arq) => (existsSync(arq) ? readFileSync(arq, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
+// Linha cortada (queda no meio da gravação) é pulada com aviso, e o arquivo ganha a quebra de linha que faltou: sem ela, a
+// próxima gravação grudaria na linha cortada e se perderia junto.
+function lerJsonl(arq) {
+  if (!existsSync(arq)) return [];
+  const texto = readFileSync(arq, 'utf8');
+  if (texto && !texto.endsWith('\n')) appendFileSync(arq, '\n');
+  const linhas = [];
+  for (const l of texto.split('\n').filter(Boolean)) {
+    try { linhas.push(JSON.parse(l)); } catch { console.error(`${path.basename(arq)}: linha ilegível pulada (${l.length} bytes)`); }
+  }
+  return linhas;
+}
 function acrescentar(arq, obj) {
+  const b = Buffer.from(JSON.stringify(obj) + '\n');
   const fd = openSync(arq, 'a', 0o600);
-  try { writeSync(fd, JSON.stringify(obj) + '\n'); fsyncSync(fd); } finally { closeSync(fd); }
+  try {
+    if (writeSync(fd, b) !== b.length) throw new Error('gravação curta (disco cheio?)');
+    fsyncSync(fd);
+  } finally { closeSync(fd); }
 }
 
 const cadastros = new Map(lerJsonl(ARQ_CADASTROS).map((c) => [c.id, c]));
-const celulares = new Map([...cadastros.values()].map((c) => [c.celular, c.id]));
-const naPlanilha = new Set(lerJsonl(ARQ_PLANILHA).map((x) => x.id));
+const marcas = lerJsonl(ARQ_PLANILHA);
+const naPlanilha = new Set(marcas.map((x) => x.id));
 
 // ---------- planilha (Graph) ----------
 let token = null;
@@ -71,7 +87,7 @@ async function graph(metodo, caminho, corpo) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
     if (r.status === 401) token = null;
-    throw new Error(`Graph ${metodo} ${caminho.split('?')[0]}: HTTP ${r.status} ${j.error?.code || ''} (request-id ${r.headers.get('request-id') || '?'})`);
+    throw new Error(`Graph ${metodo} ${caminho.split('?')[0].replace(env.EXCEL_ID, '<planilha>')}: HTTP ${r.status} ${j.error?.code || ''} (request-id ${r.headers.get('request-id') || '?'})`);
   }
   return j;
 }
@@ -82,9 +98,9 @@ const pasta = () => `/me/drive/items/${env.EXCEL_ID}/workbook/worksheets/${encod
 // escrita que chegou à planilha mas caiu antes da confirmação (queda, reinício) não vira linha duplicada.
 let sincronizando = false;
 let deNovo = false;
-// Próxima linha livre segundo as escritas DESTE processo: o Graph pode devolver o usedRange de antes da última escrita,
-// e confiar nele faria a escrita seguinte cair por cima das linhas recém-gravadas.
-let proxima = 0;
+// Próxima linha livre segundo as escritas já confirmadas (em disco, sobrevive a reinício): o Graph pode devolver o
+// usedRange de antes da última escrita, e confiar nele faria a escrita seguinte cair por cima das linhas recém-gravadas.
+let proxima = Math.max(0, ...marcas.map((x) => (x.linha ?? 0) + 1));
 async function sincronizar() {
   if (sincronizando) { deNovo = true; return; }
   sincronizando = true;
@@ -95,8 +111,13 @@ async function sincronizar() {
       if (!faltam.length) break;
       const usado = await graph('GET', `${pasta()}/usedRange(valuesOnly=true)?$select=address,values`);
       const linhas = usado.values ?? [];
-      const presentes = new Set(linhas.map((l) => l[8]).filter(Boolean));
-      for (const c of faltam.filter((x) => presentes.has(x.id))) { acrescentar(ARQ_PLANILHA, { id: c.id }); naPlanilha.add(c.id); }
+      const presentes = new Map(linhas.map((l, i) => [l[8], i + 1]).filter(([id]) => id));
+      for (const c of faltam.filter((x) => presentes.has(x.id))) {
+        const linha = presentes.get(c.id);
+        acrescentar(ARQ_PLANILHA, { id: c.id, linha });
+        naPlanilha.add(c.id);
+        proxima = Math.max(proxima, linha + 1);
+      }
       const novos = faltam.filter((c) => !presentes.has(c.id));
       if (novos.length) {
         // usedRange começa em A1 (cabeçalho). Próxima linha = depois da última usada.
@@ -105,7 +126,7 @@ async function sincronizar() {
         const ate = de + novos.length - 1;
         await graph('PATCH', `${pasta()}/range(address='A${de}:I${ate}')`, { values: novos.map(linhaPlanilha) });
         proxima = ate + 1;
-        for (const c of novos) { acrescentar(ARQ_PLANILHA, { id: c.id }); naPlanilha.add(c.id); }
+        novos.forEach((c, i) => { acrescentar(ARQ_PLANILHA, { id: c.id, linha: de + i }); naPlanilha.add(c.id); });
       }
       ultimoErroPlanilha = '';
       ultimaEscrita = new Date().toISOString();
@@ -158,8 +179,10 @@ export const servidor = http.createServer(async (req, res) => {
   const origem = ORIGENS.includes(req.headers.origin) ? req.headers.origin : null;
 
   if (url.pathname === '/saude' && req.method === 'GET') {
-    // sem dado pessoal: só contagens e o último erro da planilha
-    return responder(res, 200, { ok: true, cadastros: cadastros.size, faltamNaPlanilha: cadastros.size - naPlanilha.size, ultimaEscrita, ultimoErroPlanilha });
+    // sem dado pessoal: só contagens e o último erro da planilha. 503 = cadastro esperando a planilha além do limite (o
+    // painel do RR OS olha só o código HTTP); falha passageira do Graph, que a repescagem resolve, não vira alarme.
+    const atrasado = [...cadastros.values()].some((c) => !naPlanilha.has(c.id) && Date.now() - Date.parse(c.recebidoEm) > ALERTA_MS);
+    return responder(res, atrasado ? 503 : 200, { ok: !atrasado, cadastros: cadastros.size, faltamNaPlanilha: cadastros.size - naPlanilha.size, ultimaEscrita, ultimoErroPlanilha });
   }
   if (url.pathname !== '/cadastro') return responder(res, 404, { ok: false, erro: 'não encontrado' });
   if (req.method === 'OPTIONS') {
@@ -181,8 +204,8 @@ export const servidor = http.createServer(async (req, res) => {
   const v = validarRecebido(c);
   if (!v.ok) return responder(res, 400, v, origem);
   if (cadastros.has(c.id)) return responder(res, 200, { ok: true, ja: true }, origem); // reenvio do tablet
-  // um cadastro por celular: o 2º (outro tablet, ou alguém repetindo) é confirmado para o tablet parar de reenviar, mas não entra
-  if (celulares.has(c.celular)) return responder(res, 200, { ok: true, duplicado: true }, origem);
+  // Celular repetido é barrado no tablet, na hora. Aqui entra: descartar deixaria um estranho barrar o cadastro verdadeiro
+  // mandando antes o celular dele (a URL é pública), e diria a quem pergunta quais celulares participaram.
 
   const registro = { ...c, recebidoEm: new Date().toISOString() };
   try {
@@ -192,7 +215,6 @@ export const servidor = http.createServer(async (req, res) => {
     return responder(res, 503, { ok: false, erro: 'falha ao gravar' }, origem);
   }
   cadastros.set(c.id, registro);
-  celulares.set(c.celular, c.id);
   responder(res, 200, { ok: true }, origem);
   sincronizar();
 });

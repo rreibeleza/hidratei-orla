@@ -51,7 +51,7 @@ async function subir() {
     env: {
       ...process.env, PORTA: String(PORTA_SERVIDOR), ESTADO: estado, ORIGENS: 'https://rreibeleza.github.io',
       GRAPH_URL: `http://127.0.0.1:${porta}/v1.0`, LOGIN_URL: `http://127.0.0.1:${porta}`, MS_TENANT_ID: 't', MS_CLIENT_ID: 'c',
-      MS_REFRESH_TOKEN: 'semente', EXCEL_ID: 'X1', REPESCAGEM_MS: '300',
+      MS_REFRESH_TOKEN: 'semente', EXCEL_ID: 'X1', REPESCAGEM_MS: '300', ALERTA_MS: '600',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -106,14 +106,22 @@ test('cadastro válido: 200, grava no disco e vira linha na planilha logo abaixo
   assert.equal((await saude()).faltamNaPlanilha, 0);
 });
 
-test('reenvio do mesmo cadastro e celular repetido: confirmados ao tablet, sem linha nova', async () => {
+test('reenvio do mesmo cadastro: confirmado ao tablet, sem linha nova', async () => {
   const c = novo();
   await enviar(c);
   await ate(() => g.grade.length === 2);
   assert.deepEqual((await enviar(c)).corpo, { ok: true, ja: true });
-  assert.deepEqual((await enviar(novo({ celular: c.celular }))).corpo, { ok: true, duplicado: true });
   await new Promise((ok) => setTimeout(ok, 400));
   assert.deepEqual(ids(), [c.id]);
+});
+
+test('celular repetido vindo de outro registro entra também: ninguém consegue barrar o cadastro verdadeiro', async () => {
+  const falso = novo({ nome: 'Cadastro Falso' });
+  await enviar(falso);
+  const real = novo({ celular: falso.celular });
+  assert.deepEqual((await enviar(real)).corpo, { ok: true });
+  await ate(() => g.grade.length === 3);
+  assert.deepEqual(ids(), [falso.id, real.id]);
 });
 
 test('inválido, JSON quebrado, corpo grande e origem de fora: recusados e nada gravado', async () => {
@@ -168,4 +176,65 @@ test('reinício: linha que chegou à planilha sem confirmação não duplica, e 
   await ate(async () => (await saude()).faltamNaPlanilha === 0);
   assert.deepEqual(ids(), [c.id]);
   assert.equal(g.recusasToken, recusasAntes); // usou o refresh girado (ms.json), não a semente já gasta
+});
+
+test('reinício e leitura atrasada do Graph: a escrita nova não cai por cima da linha já confirmada', async () => {
+  const a = novo();
+  await enviar(a);
+  await ate(() => g.grade.length === 2);
+  await descer();
+  await subir();
+  g.leituraVelha = true; // o usedRange devolve a planilha de antes da escrita do A
+  const b = novo();
+  await enviar(b);
+  await ate(() => g.grade.length === 3);
+  assert.deepEqual(ids(), [a.id, b.id]);
+});
+
+test('linha cortada no disco (queda no meio da gravação): o servidor sobe, avisa e não perde o resto', async () => {
+  const a = novo();
+  await enviar(a);
+  await ate(() => g.grade.length === 2);
+  await descer();
+  const arq = path.join(estado, 'cadastros.jsonl');
+  await writeFile(arq, (await readFile(arq, 'utf8')) + '{"id":"3f1c');
+  await subir();
+  assert.equal((await saude()).cadastros, 1);
+  const b = novo();
+  assert.equal((await enviar(b)).status, 200);
+  await descer();
+  await subir(); // o B não pode ter grudado na linha cortada
+  assert.equal((await saude()).cadastros, 2);
+});
+
+test('saúde pública não expõe o id da planilha no erro', async () => {
+  g.falhar = 1;
+  await enviar(novo());
+  await ate(async () => (await saude()).ultimoErroPlanilha.includes('HTTP 503'));
+  assert.doesNotMatch((await saude()).ultimoErroPlanilha, /X1/);
+});
+
+test('reinício com linha escrita mas não confirmada e leitura atrasada: nem perde a confirmada nem duplica', async () => {
+  const a = novo();
+  await enviar(a);
+  await ate(() => g.grade.length === 2);
+  await descer();
+  const b = novo(); // b chegou à planilha (linha 3), mas o servidor caiu antes de confirmar
+  await writeFile(path.join(estado, 'cadastros.jsonl'), (await readFile(path.join(estado, 'cadastros.jsonl'), 'utf8')) + JSON.stringify({ ...b, recebidoEm: b.cadastradoEm }) + '\n');
+  g.velha = g.grade.map((l) => [...l]).slice(0, 1); // a leitura atrasada só vê o cabeçalho
+  g.grade.push(linhaPlanilha(b));
+  g.leituraVelha = true;
+  await subir();
+  await ate(async () => (await saude()).faltamNaPlanilha === 0);
+  assert.deepEqual(ids(), [a.id, b.id]);
+});
+
+test('saúde fica 503 quando um cadastro espera a planilha além do limite, e volta a 200 quando ela se completa', async () => {
+  const status = () => fetch(`${URL_()}/saude`).then((r) => r.status);
+  g.falhar = 1e6;
+  await enviar(novo());
+  assert.equal(await status(), 200); // falha recente não é alarme
+  await ate(async () => (await status()) === 503);
+  g.falhar = 0;
+  await ate(async () => (await status()) === 200);
 });

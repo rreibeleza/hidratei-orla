@@ -128,3 +128,19 @@ test('planilha: cabeçalho e linha na mesma ordem, hora de Brasília, texto que 
   assert.deepEqual(linhaPlanilha(REC), [7, 'Ana Souza', '(21) 99876-5432', 'ana@gmail.com', 'ana.souza', '10/03/1995', 'sim', '18/12/2026 14:05', UUID]);
   assert.equal(linhaPlanilha({ ...REC, email: '=1+1@x.com' })[3], "'=1+1@x.com");
 });
+
+test('tablet e servidor com os mesmos limites: o que o tablet aceita, o servidor aceita', () => {
+  const longo = 'Ana ' + 'a'.repeat(117); // 121 caracteres
+  assert.equal(validarCadastro({ ...REG, nome: longo }, HOJE).ok, false);
+  assert.equal(validarCadastro({ ...REG, email: 'a'.repeat(155) + '@x.com' }, HOJE).ok, false);
+  for (const d of [{ nome: 'Ana ' + 'a'.repeat(116) }, { email: 'a'.repeat(154) + '@x.com' }, { instagram: 'a'.repeat(30) }]) {
+    const p = { ...REC, ...d };
+    assert.equal(validarCadastro(p, HOJE).ok, true, JSON.stringify(d));
+    assert.deepEqual(validarRecebido(payloadEnvio(p), HOJE), { ok: true }, JSON.stringify(d));
+  }
+});
+
+test('servidor aceita tablet com relógio errado (data do cadastro no futuro ou no passado)', () => {
+  assert.deepEqual(validarRecebido({ ...payloadEnvio(REC), cadastradoEm: '2031-01-01T10:00:00.000Z' }, HOJE), { ok: true });
+  assert.deepEqual(validarRecebido({ ...payloadEnvio(REC), cadastradoEm: '2000-01-01T10:00:00.000Z' }, HOJE), { ok: true });
+});

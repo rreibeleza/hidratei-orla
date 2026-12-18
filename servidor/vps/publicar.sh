@@ -7,4 +7,4 @@ scp -q servidor/servidor.mjs contabo:/opt/hidratei-cadastro/servidor/
 scp -q docs/logica.js contabo:/opt/hidratei-cadastro/docs/
 scp -q servidor/vps/hidratei-cadastro.service contabo:/etc/systemd/system/
 scp -q servidor/vps/cadastro.caddy contabo:/etc/caddy/
-ssh contabo 'systemctl daemon-reload && systemctl restart hidratei-cadastro && sleep 1 && systemctl is-active hidratei-cadastro'
+ssh contabo 'caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null && systemctl reload caddy && systemctl daemon-reload && systemctl restart hidratei-cadastro && sleep 1 && systemctl is-active hidratei-cadastro'

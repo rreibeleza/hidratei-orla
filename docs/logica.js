@@ -52,31 +52,70 @@ export const nomeProprio = (nome) => nome.trim().toLowerCase().split(/\s+/)
 
 export const mascaraCelular = (cel) => cel.replace(/(\d{2})(\d{5})(\d{4})/, '($1) $2-$3');
 const dataBR = (iso) => iso.split('-').reverse().join('/');
-const doisDig = (n) => String(n).padStart(2, '0');
-const dataHoraBR = (iso) => {
-  const d = new Date(iso);
-  return `${doisDig(d.getDate())}/${doisDig(d.getMonth() + 1)}/${d.getFullYear()} ${doisDig(d.getHours())}:${doisDig(d.getMinutes())}`;
-};
+// Hora de Brasília escrita por extenso: o servidor roda na França, e o tablet pode estar com outro fuso.
+const HORA_BR = new Intl.DateTimeFormat('pt-BR', {
+  timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
+const dataHoraBR = (iso) => HORA_BR.format(new Date(iso)).replace(',', '');
 
-// Celular com máscara: só dígitos, o Excel abre como número. Instagram sem @: célula que começa com @ o Excel lê como fórmula.
-const COLUNAS_CSV = [
-  ['numero', (p) => p.numero],
-  ['nome', (p) => p.nome],
-  ['celular', (p) => mascaraCelular(p.celular)],
-  ['email', (p) => p.email],
-  ['instagram', (p) => p.instagram],
-  ['nascimento', (p) => dataBR(p.nascimento)],
-  ['aceita_contato', (p) => (p.aceite ? 'sim' : 'não')],
-  ['cadastrado_em', (p) => dataHoraBR(p.cadastradoEm)],
+// Texto digitado que começa com = + - @ o Excel lê como fórmula: o apóstrofo o deixa como texto.
+export const celulaSegura = (v) => (typeof v === 'string' && /^[=+\-@]/.test(v) ? `'${v}` : v);
+
+// Uma lista só de colunas para o CSV e para a planilha do OneDrive. Celular com máscara (só dígitos, o Excel abre como
+// número); Instagram sem @ (célula que começa com @ vira fórmula).
+const COLUNAS = [
+  ['numero', 'Nº', (p) => p.numero],
+  ['nome', 'Nome', (p) => p.nome],
+  ['celular', 'Celular', (p) => mascaraCelular(p.celular)],
+  ['email', 'E-mail', (p) => p.email],
+  ['instagram', 'Instagram', (p) => p.instagram],
+  ['nascimento', 'Nascimento', (p) => dataBR(p.nascimento)],
+  ['aceita_contato', 'Aceita contato', (p) => (p.aceite ? 'sim' : 'não')],
+  ['cadastrado_em', 'Cadastrado em', (p) => dataHoraBR(p.cadastradoEm)],
+  ['registro', 'Registro', (p) => p.id],
 ];
+export const CABECALHO_PLANILHA = COLUNAS.map(([, c]) => c);
+export const linhaPlanilha = (p) => COLUNAS.map(([, , f]) => celulaSegura(f(p)));
 
 export function paraCSV(cadastros) {
   const cel = (v) => {
-    let s = String(v ?? '');
-    if (/^[=+\-@]/.test(s)) s = `'${s}`; // texto digitado não vira fórmula ao abrir no Excel
+    const s = String(celulaSegura(v ?? ''));
     return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const linhas = [COLUNAS_CSV.map(([c]) => c).join(';')];
-  for (const p of cadastros) linhas.push(COLUNAS_CSV.map(([, f]) => cel(f(p))).join(';'));
+  const linhas = [COLUNAS.map(([c]) => c).join(';')];
+  for (const p of cadastros) linhas.push(COLUNAS.map(([, , f]) => cel(f(p))).join(';'));
   return '\uFEFF' + linhas.join('\r\n') + '\r\n';
+}
+
+// ---------- envio ao servidor ----------
+// Cada cadastro fica no tablet até o servidor confirmar. Recusa (400) não se repete: o motivo aparece para a promotora.
+
+export const pendentesEnvio = (lista) => lista.filter((p) => !p.enviado && !p.recusado).sort((a, b) => a.numero - b.numero);
+
+const CAMPOS_ENVIO = ['id', 'numero', 'nome', 'celular', 'email', 'instagram', 'nascimento', 'aceite', 'cadastradoEm'];
+export const payloadEnvio = (p) => Object.fromEntries(CAMPOS_ENVIO.map((c) => [c, p[c]]));
+
+export function resultadoEnvio(p, status, corpo) {
+  if (status === 200 && corpo?.ok) return { ...p, enviado: true };
+  if (status === 400) return { ...p, recusado: corpo?.erro || 'recusado pelo servidor' };
+  return null; // sem rede, 429, 5xx: tenta de novo depois
+}
+
+// O servidor confere tudo de novo: a URL é pública, e só cadastro bem formado entra na planilha.
+export function validarRecebido(c, hoje = new Date()) {
+  const nao = (erro) => ({ ok: false, erro });
+  if (!c || typeof c !== 'object' || Array.isArray(c)) return nao('Cadastro ausente.');
+  if (Object.keys(c).some((k) => !CAMPOS_ENVIO.includes(k))) return nao('Campo desconhecido.');
+  for (const k of ['id', 'nome', 'celular', 'email', 'instagram', 'nascimento', 'cadastradoEm']) {
+    if (typeof c[k] !== 'string') return nao(`Campo ${k} ausente.`);
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(c.id)) return nao('Registro inválido.');
+  if (!Number.isInteger(c.numero) || c.numero < 1 || c.numero > 1e6) return nao('Número inválido.');
+  if (c.nome.length > 120 || c.email.length > 160) return nao('Texto longo demais.');
+  if (!/^\d{11}$/.test(c.celular)) return nao('Celular inválido.');
+  if (c.instagram !== '' && instagram(c.instagram) !== c.instagram) return nao('Instagram inválido.');
+  const quando = Date.parse(c.cadastradoEm);
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(c.cadastradoEm) || Number.isNaN(quando) || quando > hoje.getTime() + 864e5) return nao('Data do cadastro inválida.');
+  const { ok, erros } = validarCadastro({ ...c, aceite: c.aceite === true }, hoje);
+  return ok ? { ok: true } : nao(Object.values(erros)[0]);
 }

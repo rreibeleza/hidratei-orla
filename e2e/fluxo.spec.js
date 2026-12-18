@@ -1,10 +1,14 @@
 import { test, expect } from '@playwright/test';
 import http from 'node:http';
 import { cp, mkdtemp, readFile, writeFile, rm } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 const TELAS = 'test-results/telas';
+const ENVIO = 'https://cadastro.eibeleza.com.br/cadastro';
+// Nenhum teste fala com o servidor de produção. Quem testa o envio troca esta rota.
+test.beforeEach(async ({ context }) => { await context.route(ENVIO, (r) => r.fulfill({ status: 503, body: '{}' })); });
 
 // Cópia de docs/ num servidor só deste teste: dá para "publicar" uma versão nova por cima sem mexer no que os outros servem.
 const TIPOS = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
@@ -76,7 +80,8 @@ test.describe('sem service worker', () => {
     await expect(itens).toHaveCount(2);
     await expect(itens.first()).toContainText('002'); // mais recente em cima
     await expect(page.locator('#lista-cadastros li', { hasText: 'Ana Souza' })).toContainText('(21) 99876-5432 · ana@gmail.com');
-    await expect(page.locator('#barra-resumo')).toContainText('2 cadastro(s) guardado(s) só neste tablet');
+    await expect(page.locator('#barra-resumo')).toContainText('2 cadastro(s) aguardando envio');
+    await expect(itens.first()).toContainText('Aguardando envio');
     await page.screenshot({ path: `${TELAS}/04-promotora.png` });
 
     await page.getByPlaceholder('Buscar').fill('99876'); // pedaço do celular da Ana (o do Bruno não tem)
@@ -93,8 +98,8 @@ test.describe('sem service worker', () => {
     expect(arq.suggestedFilename()).toMatch(/^hidratei-rio-cadastros-\d{12}\.csv$/);
     const csv = await readFile(await arq.path(), 'utf8');
     const linhas = csv.replace(/^\uFEFF/, '').trim().split('\r\n');
-    expect(linhas[0]).toBe('numero;nome;celular;email;instagram;nascimento;aceita_contato;cadastrado_em');
-    expect(linhas[1]).toMatch(/^1;Ana Souza;\(21\) 99876-5432;ana@gmail\.com;ana\.souza;10\/03\/1995;sim;\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
+    expect(linhas[0]).toBe('numero;nome;celular;email;instagram;nascimento;aceita_contato;cadastrado_em;registro');
+    expect(linhas[1]).toMatch(/^1;Ana Souza;\(21\) 99876-5432;ana@gmail\.com;ana\.souza;10\/03\/1995;sim;\d{2}\/\d{2}\/\d{4} \d{2}:\d{2};[0-9a-f-]{36}$/);
     expect(linhas[2]).toMatch(/^2;Bruno Lima;\(21\) 98765-4321;bruno@x\.com;;10\/03\/1995;sim;/);
   });
 
@@ -134,6 +139,59 @@ test.describe('sem service worker', () => {
     await page.getByRole('button', { name: 'Voltar' }).click();
     await page.getByRole('button', { name: 'Quero me cadastrar' }).click();
     await expect(page.getByLabel('Nome completo')).toHaveValue('');
+  });
+});
+
+test.describe('envio ao servidor', () => {
+  test.use({ serviceWorkers: 'block' });
+  let servidor;
+  let estado;
+  const PORTA = 4300 + Math.floor(Math.random() * 100);
+
+  test.beforeAll(async () => {
+    estado = await mkdtemp(path.join(tmpdir(), 'cadastro-e2e-'));
+    servidor = spawn(process.execPath, ['servidor/servidor.mjs'], {
+      // Graph numa porta fechada: aqui só importa o que o tablet vê (o servidor guardou?); a planilha é testada à parte
+      env: { ...process.env, PORTA: String(PORTA), ESTADO: estado, ORIGENS: 'http://localhost:4174', GRAPH_URL: 'http://127.0.0.1:9/v1.0', LOGIN_URL: 'http://127.0.0.1:9', MS_REFRESH_TOKEN: 'x', MS_TENANT_ID: 't', MS_CLIENT_ID: 'c', EXCEL_ID: 'X' },
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    await new Promise((ok) => servidor.stdout.once('data', ok));
+  });
+  test.afterAll(async () => { servidor.kill(); await rm(estado, { recursive: true, force: true }); });
+
+  test('cadastro chega ao servidor; sem conexão fica aguardando e vai sozinho quando volta; recusa aparece para a promotora', async ({ page, context }) => {
+    let fora = true;
+    let recusar = false;
+    await context.route(ENVIO, async (r) => {
+      if (fora) return r.abort('internetdisconnected');
+      if (recusar) return r.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': 'http://localhost:4174' }, body: JSON.stringify({ ok: false, erro: 'Celular inválido.' }) });
+      return r.fulfill({ response: await r.fetch({ url: `http://127.0.0.1:${PORTA}/cadastro` }) });
+    });
+    await page.goto('/');
+    await cadastrar(page);
+    await expect(page.locator('#pronto-numero')).toHaveText('001');
+    await page.getByRole('button', { name: 'Concluir' }).click();
+    await entrarPromotora(page);
+    await expect(page.locator('#barra-resumo')).toContainText('1 cadastro(s) aguardando envio — sem internet');
+    await page.screenshot({ path: `${TELAS}/08-aguardando.png` });
+
+    fora = false;
+    await page.getByRole('button', { name: 'Enviar agora' }).click();
+    await expect(page.locator('#barra-resumo')).toHaveText('✓ 1 cadastro(s), todos enviados para a planilha.');
+    await expect(page.locator('#lista-cadastros li').first()).toContainText('Enviado');
+    await page.screenshot({ path: `${TELAS}/09-enviado.png` });
+    const saude = await (await fetch(`http://127.0.0.1:${PORTA}/saude`)).json();
+    expect(saude.cadastros).toBe(1);
+    const disco = JSON.parse((await readFile(path.join(estado, 'cadastros.jsonl'), 'utf8')).trim());
+    expect(disco).toMatchObject({ numero: 1, nome: 'Ana Souza', celular: '21998765432', email: 'ana@gmail.com', instagram: 'ana.souza', aceite: true });
+
+    recusar = true;
+    await page.getByRole('button', { name: 'Sair' }).click();
+    await cadastrar(page, { nome: 'Bruno Lima', cel: '21987654321', email: 'bruno@x.com' });
+    await page.getByRole('button', { name: 'Concluir' }).click();
+    await entrarPromotora(page);
+    await expect(page.locator('#barra-resumo')).toContainText('1 cadastro(s) recusado(s) pelo servidor (Celular inválido.)');
+    await expect(page.locator('#lista-cadastros li', { hasText: 'Bruno Lima' })).toContainText('Recusado');
   });
 });
 

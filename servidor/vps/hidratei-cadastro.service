@@ -1,0 +1,44 @@
+# Cadastros do tablet da ação Hidratei na Orla Rio (hidratei-orla/servidor). Atrás do Caddy (cadastro.caddy), só em
+# 127.0.0.1. Login da Microsoft e id da planilha em /etc/hidratei-cadastro.env (600, root): o systemd lê como root.
+# Os cadastros e o token girado moram em /var/lib/private/hidratei-cadastro (StateDirectory).
+[Unit]
+Description=Cadastros do tablet Hidratei Orla Rio (planilha no OneDrive)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/node /opt/hidratei-cadastro/servidor/servidor.mjs
+EnvironmentFile=/etc/hidratei-cadastro.env
+StateDirectory=hidratei-cadastro
+Restart=on-failure
+RestartSec=3
+DynamicUser=yes
+MemoryMax=128M
+TasksMax=64
+UMask=0077
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadOnlyPaths=/opt/hidratei-cadastro
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+
+[Install]
+WantedBy=multi-user.target

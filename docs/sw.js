@@ -1,7 +1,7 @@
 // Deixa o app abrir e funcionar sem internet. Mudou QUALQUER arquivo? Suba VERSAO — é assim que o tablet percebe a
 // versão nova (com internet, o app a procura ao abrir, ao voltar à tela inicial e ao reabrir a tela).
 // Os caches levam o prefixo "orla-": o hidratei-evento está na mesma origem, e apagar "tudo que não é meu" levaria o dele.
-const VERSAO = 'orla-v2';
+const VERSAO = 'orla-v3';
 const ARQUIVOS = [
   './', 'index.html', 'estilo.css', 'app.js', 'logica.js', 'banco.js', 'config.js',
   'arte.svg', 'titulo.svg', 'icone-192.png', 'icone-512.png', 'manifest.webmanifest',

@@ -1,0 +1,13 @@
+# hidratei-orla (18/12/2026): o tablet da ação na Orla Rio manda cada cadastro para cá; o servidor (3050) guarda e
+# acrescenta na planilha do OneDrive. Atrás do túnel vps-eibeleza (curinga *.eibeleza.com.br), molde do lives.caddy.
+cadastro.eibeleza.com.br {
+	bind 127.0.0.1
+	tls internal
+	import ip_real
+	request_body {
+		max_size 16KB
+	}
+	reverse_proxy 127.0.0.1:3050 {
+		header_up X-Real-Ip {ip_real}
+	}
+}

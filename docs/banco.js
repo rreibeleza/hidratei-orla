@@ -23,4 +23,13 @@ async function transacao(modo, fn) {
 export const listar = () =>
   transacao('readonly', (s, fim) => { s.getAll().onsuccess = (e) => fim(e.target.result); });
 
+// Lê, altera e grava na MESMA transação. `fn` recebe o registro e devolve o novo (ou null para não mexer).
+export const atualizar = (id, fn) =>
+  transacao('readwrite', (s, fim) => {
+    s.get(id).onsuccess = (e) => {
+      const novo = e.target.result && fn(e.target.result);
+      if (novo) { s.put(novo); fim(novo); }
+    };
+  });
+
 export const inserir = (p) => transacao('readwrite', (s, fim) => { s.add(p); fim(p); });

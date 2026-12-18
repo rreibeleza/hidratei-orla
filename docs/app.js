@@ -1,6 +1,8 @@
 import { CONFIG } from './config.js';
-import { listar, inserir } from './banco.js';
-import { validarCadastro, dataBRparaISO, nomeProprio, instagram, mascaraCelular, paraCSV } from './logica.js';
+import { listar, inserir, atualizar } from './banco.js';
+import {
+  validarCadastro, dataBRparaISO, nomeProprio, instagram, mascaraCelular, paraCSV, pendentesEnvio, payloadEnvio, resultadoEnvio,
+} from './logica.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
@@ -121,6 +123,7 @@ $('#form-cadastro').addEventListener('submit', async (e) => {
     $('#pronto-nome').textContent = p.nome.split(' ')[0];
     $('#pronto-numero').textContent = num3(p.numero);
     ir('pronto');
+    enviarPendentes();
   } finally {
     botao.disabled = false;
   }
@@ -142,7 +145,7 @@ $('#busca').addEventListener('input', renderLista);
 
 async function renderLista() {
   const todos = await listar();
-  $('#barra-resumo').textContent = `${todos.length} cadastro(s) guardado(s) só neste tablet. Exporte a planilha antes de limpar ou devolver o aparelho.`;
+  renderBarra(todos);
   const busca = normalizar($('#busca').value);
   const buscaNum = digitos(busca);
   const lista = todos
@@ -159,10 +162,65 @@ async function renderLista() {
     const nome = el('span', 'nome', p.nome);
     nome.append(el('small', null, `${mascaraCelular(p.celular)} · ${p.email}`));
     const hora = new Date(p.cadastradoEm).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-    li.append(el('span', 'num', num3(p.numero)), nome, el('span', 'hora', hora));
+    const situacao = p.enviado ? ['enviado', 'Enviado'] : p.recusado ? ['recusado', 'Recusado'] : ['aguardando', 'Aguardando envio'];
+    const lado = el('span', 'hora', hora);
+    lado.append(el('span', `tag tag--${situacao[0]}`, situacao[1]));
+    li.append(el('span', 'num', num3(p.numero)), nome, lado);
     return li;
   }));
 }
+
+// ---------- envio ao servidor ----------
+// Cada cadastro fica no tablet até o servidor confirmar que guardou. Sem internet, espera e vai sozinho depois.
+let enviando = false;
+let ultimoErro = '';
+
+async function enviarPendentes() {
+  if (enviando) return;
+  enviando = true;
+  try {
+    for (const p of pendentesEnvio(await listar())) {
+      let status = 0;
+      let corpo = null;
+      try {
+        // texto puro: pedido "simples", sem a ida extra do preflight de CORS a cada cadastro
+        const r = await fetch(CONFIG.envioUrl, { method: 'POST', body: JSON.stringify(payloadEnvio(p)), signal: AbortSignal.timeout(20e3) });
+        status = r.status;
+        corpo = await r.json().catch(() => null);
+      } catch { /* sem rede ou servidor fora: status 0 */ }
+      const novo = resultadoEnvio(p, status, corpo);
+      if (!novo) {
+        ultimoErro = !navigator.onLine || status === 0 ? 'sem internet ou servidor fora do ar' : `servidor respondeu ${status}`;
+        break; // tenta de novo daqui a pouco, na mesma ordem
+      }
+      await atualizar(p.id, () => novo);
+      ultimoErro = '';
+    }
+  } finally {
+    enviando = false;
+    if (telaAtual === 'promotora') renderLista();
+  }
+}
+setInterval(enviarPendentes, 30e3);
+addEventListener('online', enviarPendentes);
+enviarPendentes();
+
+function renderBarra(todos) {
+  const barra = $('#barra-resumo');
+  const aguardando = pendentesEnvio(todos).length;
+  const recusados = todos.filter((p) => p.recusado);
+  barra.className = 'barra-resumo';
+  if (recusados.length) {
+    barra.classList.add('erro');
+    barra.textContent = `${recusados.length} cadastro(s) recusado(s) pelo servidor (${recusados[0].recusado}). Eles seguem no "Exportar planilha".`;
+  } else if (aguardando) {
+    barra.textContent = `${aguardando} cadastro(s) aguardando envio${ultimoErro ? ` — ${ultimoErro}` : ''}. Estão guardados no tablet e vão sozinhos quando a conexão voltar.`;
+  } else {
+    barra.classList.add('ok');
+    barra.textContent = todos.length ? `✓ ${todos.length} cadastro(s), todos enviados para a planilha.` : 'Nenhum cadastro ainda.';
+  }
+}
+$('#enviar-agora').addEventListener('click', enviarPendentes);
 
 async function entregarArquivo(arquivo) {
   // No tablet, compartilhar (WhatsApp, e-mail, OneDrive) é mais útil que baixar.

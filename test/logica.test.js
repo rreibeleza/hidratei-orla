@@ -64,19 +64,67 @@ test('nome próprio: capitaliza e mantém as partículas em minúsculas', () => 
 
 const REG = {
   id: 'x', numero: 7, nome: 'Ana Souza', celular: '21998765432', email: 'ana@gmail.com', instagram: 'ana.souza',
-  nascimento: '1995-03-10', aceite: true, cadastradoEm: new Date(2026, 11, 18, 14, 5).toISOString(),
+  nascimento: '1995-03-10', aceite: true, cadastradoEm: '2026-12-18T17:05:00.000Z',
 };
 
 test('csv: BOM, separador ;, celular com máscara e datas no formato do Brasil', () => {
   const csv = paraCSV([REG]);
   assert.ok(csv.startsWith('\uFEFF'));
   const [cab, linha] = csv.slice(1).trim().split('\r\n');
-  assert.equal(cab, 'numero;nome;celular;email;instagram;nascimento;aceita_contato;cadastrado_em');
-  assert.equal(linha, '7;Ana Souza;(21) 99876-5432;ana@gmail.com;ana.souza;10/03/1995;sim;18/12/2026 14:05');
+  assert.equal(cab, 'numero;nome;celular;email;instagram;nascimento;aceita_contato;cadastrado_em;registro');
+  assert.equal(linha, '7;Ana Souza;(21) 99876-5432;ana@gmail.com;ana.souza;10/03/1995;sim;18/12/2026 14:05;x');
 });
 
 test('csv: aspas escapadas e célula que começa com = + - @ não vira fórmula no Excel', () => {
   const csv = paraCSV([{ ...REG, nome: 'Ana "Rio"; Souza', email: '=1+1@x.com' }]);
   assert.ok(csv.includes(';"Ana ""Rio""; Souza";'));
   assert.ok(csv.includes(";'=1+1@x.com;"));
+});
+
+// ---------- envio ao servidor ----------
+import { pendentesEnvio, payloadEnvio, resultadoEnvio, validarRecebido, CABECALHO_PLANILHA, linhaPlanilha } from '../docs/logica.js';
+
+const UUID = '3f1c2a9e-8b7d-4c6e-9a1b-2c3d4e5f6a7b';
+const REC = { ...REG, id: UUID, cadastradoEm: '2026-12-18T17:05:00.000Z', dispositivo: 'Mozilla/5.0' };
+
+test('fila: pendentes são os não enviados e não recusados, em ordem de número', () => {
+  const lista = [{ ...REC, numero: 3 }, { ...REC, numero: 1, enviado: true }, { ...REC, numero: 2 }, { ...REC, numero: 4, recusado: 'x' }];
+  assert.deepEqual(pendentesEnvio(lista).map((p) => p.numero), [2, 3]);
+});
+
+test('fila: o payload leva só os campos do cadastro, sem o aparelho', () => {
+  assert.deepEqual(Object.keys(payloadEnvio(REC)).sort(),
+    ['aceite', 'cadastradoEm', 'celular', 'email', 'id', 'instagram', 'nascimento', 'nome', 'numero']);
+});
+
+test('fila: 200 ok marca enviado; 400 marca recusado com o motivo; rede ou 5xx/429 deixa para tentar de novo', () => {
+  assert.equal(resultadoEnvio(REC, 200, { ok: true }).enviado, true);
+  assert.equal(resultadoEnvio(REC, 200, { ok: true, duplicado: true }).enviado, true);
+  assert.equal(resultadoEnvio(REC, 400, { ok: false, erro: 'Celular inválido.' }).recusado, 'Celular inválido.');
+  assert.equal(resultadoEnvio(REC, 503, {}), null);
+  assert.equal(resultadoEnvio(REC, 429, {}), null);
+  assert.equal(resultadoEnvio(REC, 0, null), null);
+});
+
+test('servidor: aceita o payload do tablet', () => {
+  assert.deepEqual(validarRecebido(payloadEnvio(REC), HOJE), { ok: true });
+});
+
+test('servidor: recusa forma errada, campo inválido e texto gigante', () => {
+  const base = payloadEnvio(REC);
+  assert.equal(validarRecebido(null, HOJE).ok, false);
+  assert.equal(validarRecebido({ ...base, id: 'abc' }, HOJE).ok, false);
+  assert.equal(validarRecebido({ ...base, numero: 0 }, HOJE).ok, false);
+  assert.equal(validarRecebido({ ...base, aceite: false }, HOJE).ok, false);
+  assert.equal(validarRecebido({ ...base, celular: '123' }, HOJE).ok, false);
+  assert.equal(validarRecebido({ ...base, instagram: '@Ana' }, HOJE).ok, false); // o tablet manda normalizado
+  assert.equal(validarRecebido({ ...base, cadastradoEm: 'ontem' }, HOJE).ok, false);
+  assert.equal(validarRecebido({ ...base, nome: 'Ana ' + 'a'.repeat(200) }, HOJE).ok, false);
+  assert.match(validarRecebido({ ...base, celular: '123' }, HOJE).erro, /Celular/);
+});
+
+test('planilha: cabeçalho e linha na mesma ordem, hora de Brasília, texto que vira fórmula neutralizado', () => {
+  assert.deepEqual(CABECALHO_PLANILHA, ['Nº', 'Nome', 'Celular', 'E-mail', 'Instagram', 'Nascimento', 'Aceita contato', 'Cadastrado em', 'Registro']);
+  assert.deepEqual(linhaPlanilha(REC), [7, 'Ana Souza', '(21) 99876-5432', 'ana@gmail.com', 'ana.souza', '10/03/1995', 'sim', '18/12/2026 14:05', UUID]);
+  assert.equal(linhaPlanilha({ ...REC, email: '=1+1@x.com' })[3], "'=1+1@x.com");
 });

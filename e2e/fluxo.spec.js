@@ -158,7 +158,25 @@ test('mesma origem do app do Sport: o service worker daqui não apaga o cache de
   await page.evaluate(async () => (await caches.open('v6')).put('/sport-index.html', new Response('sport')));
   await page.waitForFunction(() => navigator.serviceWorker.controller);
   await page.evaluate(async () => { (await navigator.serviceWorker.ready); });
-  expect(await page.evaluate(() => caches.keys())).toEqual(expect.arrayContaining(['v6', 'orla-v1']));
+  const chaves = await page.evaluate(() => caches.keys());
+  expect(chaves).toContain('v6');
+  expect(chaves.some((k) => k.startsWith('orla-'))).toBe(true);
+});
+
+test('cache apagado por fora (o sw do Sport apaga os caches alheios ao se instalar): uma abertura com internet refaz o offline', async ({ page, context }) => {
+  await page.goto('/');
+  await page.waitForFunction(() => navigator.serviceWorker.controller);
+  await page.evaluate(async () => Promise.all((await caches.keys()).map((k) => caches.delete(k)))); // o que o activate do Sport faz
+  await page.reload(); // abre com internet
+  await expect.poll(() => page.evaluate(async () => {
+    const c = (await caches.keys()).find((k) => k.startsWith('orla-'));
+    return c ? (await (await caches.open(c)).keys()).length : 0;
+  })).toBe(13); // todos os arquivos do app de volta
+  await (await context.newCDPSession(page)).send('Network.clearBrowserCache');
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Quero me cadastrar' })).toBeVisible();
+  expect(await page.locator('.arte').evaluate((i) => i.complete && i.naturalWidth > 0)).toBe(true);
 });
 
 test('versão nova: com o app aberto o dia todo, ela entra sozinha ao voltar ao início e ao reabrir a tela', async ({ page }) => {
